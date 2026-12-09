@@ -220,8 +220,6 @@ pub fn view<'a>(
     theme: &'a Theme,
     filehost_url: Option<&'a str>,
 ) -> Element<'a, Message> {
-    const INPUT_ROW_SPACING: u32 = 4;
-
     let style = if let Some(notice) = &state.notice {
         match notice {
             Notice::Warning(_) => theme::text_editor::warning,
@@ -499,10 +497,19 @@ pub fn view<'a>(
         reply_bar(reply_preview, channel_users, registry, config, theme)
     });
 
+    // The input keeps its place in the widget tree whether or not our nick
+    // is shown: our nick appears once we're in the channel (and goes while
+    // reconnecting), and moving the input would reset it and drop focus.
+    let input_with_nick = row![
+        our_user_slot(our_user, registry, config, theme),
+        wrapped_input
+    ]
+    .width(Length::Fill)
+    .height(Length::Shrink)
+    .align_y(Alignment::Center);
+
     let input_row = container(
-        row![]
-            .extend(maybe_our_user(our_user, registry, config, theme))
-            .push(wrapped_input)
+        row![input_with_nick]
             .extend(maybe_upload_spinner.into_iter().chain(maybe_upload_button))
             .spacing(INPUT_ROW_SPACING)
             .height(Length::Shrink)
@@ -555,10 +562,7 @@ pub fn view<'a>(
         };
 
         let overlay = double_pass(
-            row![]
-                .extend(maybe_our_user(our_user, registry, config, theme))
-                .push(overlay())
-                .spacing(INPUT_ROW_SPACING),
+            row![our_user_slot(our_user, registry, config, theme), overlay()],
             row![Space::new().width(Length::Fill), overlay()],
         );
 
@@ -575,52 +579,57 @@ pub fn view<'a>(
     }
 }
 
-fn maybe_our_user<'a>(
+const INPUT_ROW_SPACING: u32 = 4;
+
+/// Our nick and a divider before the input, or an empty slot when it isn't
+/// shown. Always one element, so the input after it keeps its position.
+fn our_user_slot<'a>(
     our_user: Option<&User>,
     registry: &'a dyn metadata::Registry,
     config: &'a Config,
     theme: &'a Theme,
-) -> impl IntoIterator<Item = Element<'a, Message>> {
-    if config.buffer.text_input.nickname.enabled {
-        our_user
-            .map(|user| {
-                let user_display = UserDisplay::new(
-                    user,
-                    config.buffer.text_input.nickname.show_access_levels,
-                    config.buffer.nickname.show_bot_icon,
-                    false,
-                    registry,
-                    &config.display.nickname,
-                    None,
-                    config.display.truncation_character,
-                    None,
-                    true,
-                );
+) -> Element<'a, Message> {
+    match our_user {
+        Some(user) if config.buffer.text_input.nickname.enabled => {
+            let user_display = UserDisplay::new(
+                user,
+                config.buffer.text_input.nickname.show_access_levels,
+                config.buffer.nickname.show_bot_icon,
+                false,
+                registry,
+                &config.display.nickname,
+                None,
+                config.display.truncation_character,
+                None,
+                true,
+            );
 
-                vec![
-                    container(user_display.into_element(
-                        user,
-                        user.is_away(),
-                        false,
-                        None,
-                        None,
-                        false,
-                        false,
-                        false,
-                        theme,
-                        config,
-                    ))
-                    .padding(padding::right(4))
-                    .into(),
-                    rule::vertical(1.0).into(),
-                ]
-            })
-            .unwrap_or_default()
-    } else {
-        vec![]
+            row![
+                container(user_display.into_element(
+                    user,
+                    user.is_away(),
+                    false,
+                    None,
+                    None,
+                    false,
+                    false,
+                    false,
+                    theme,
+                    config,
+                ))
+                .padding(padding::right(4)),
+                rule::vertical(1.0),
+            ]
+            .spacing(INPUT_ROW_SPACING)
+            .padding(padding::right(INPUT_ROW_SPACING))
+            .height(Length::Shrink)
+            .align_y(Alignment::Center)
+            .into()
+        }
+        _ => Space::new().width(0).height(0).into(),
     }
-    .into_iter()
 }
+
 fn reply_bar<'a>(
     reply_preview: &'a message::ReplyPreview,
     channel_users: Option<&'a ChannelUsers>,
