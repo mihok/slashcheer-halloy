@@ -58,6 +58,7 @@ pub enum Message {
     OpenChannelDiscovery(Server),
     QuitApplication,
     SignOut,
+    OpenGuide,
     Connect(Server),
     DisableAutoconnect(Server),
     Remove(Server),
@@ -443,6 +444,10 @@ impl Sidebar {
                 crate::platform_specific::sign_out();
                 (Task::none(), None)
             }
+            Message::OpenGuide => {
+                crate::platform_specific::open_guide();
+                (Task::none(), None)
+            }
             Message::New(source) => (Task::none(), Some(Event::New(source))),
             Message::Popout(source) => {
                 (Task::none(), Some(Event::Popout(source)))
@@ -642,6 +647,12 @@ impl Sidebar {
                         };
 
                     match menu {
+                        Menu::Guide => context_button(
+                            text("Guide"),
+                            None,
+                            icon::documentation(),
+                            Message::OpenGuide,
+                        ),
                         Menu::SignOut => context_button(
                             text("Sign out"),
                             None,
@@ -1248,6 +1259,7 @@ enum Menu {
     Documentation,
     QuitApplication,
     SignOut,
+    Guide,
     ShowMutedBuffers(bool),
 }
 
@@ -1325,7 +1337,13 @@ impl Menu {
         internal_buffers_in_sidebar: &[InternalBuffer],
         show_muted_buffers: bool,
     ) -> Vec<Self> {
-        let mut list = vec![Self::CommandBar];
+        let mut list = Vec::new();
+
+        if crate::platform_specific::has_guide() {
+            list.extend([Self::Guide, Self::HorizontalRule]);
+        }
+
+        list.push(Self::CommandBar);
 
         for (buffer, entry) in [
             (InternalBuffer::Search, Self::Search),
