@@ -38,6 +38,39 @@ pub fn sign_out() {
     }
 }
 
+/// Browser build: whether the hosting page offers a first-time guide, a
+/// `window.halloyGuide` function (see web/app/index.html). Hides the menu
+/// item when it doesn't, and always on desktop.
+pub fn has_guide() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        guide_fn().is_some()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+/// Browser build: open the hosting page's guide over the app.
+pub fn open_guide() {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(open) = guide_fn() {
+        let _ = open.call0(&wasm_bindgen::JsValue::UNDEFINED);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn guide_fn() -> Option<js_sys::Function> {
+    use wasm_bindgen::JsCast;
+
+    let window = web_sys::window()?;
+    js_sys::Reflect::get(&window, &"halloyGuide".into())
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()
+}
+
 /// Returns the content padding based on platform and configuration..
 pub fn content_padding(config: &Config) -> u32 {
     // On macOS the content is either embedded into titlebar or padded below it.

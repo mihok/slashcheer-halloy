@@ -44,6 +44,60 @@
     padding: 7px 12px 7px 10px; border: 0; border-radius: 999px; background: var(--sp-pill-bg); color: var(--sp-pill-fg);
     font: 600 12px/1 system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); cursor: pointer; }
   #stream-watch.open { display: inline-flex; }
+  /* The first-time guide (see the script below): a short walkthrough over the
+     app, then a cheat sheet. Same tokens as the stream player. */
+  :root { --g-scrim: rgba(28, 2, 79, .42); --g-ring: #764acb; --g-key: #e9e5dc; }
+  @media (prefers-color-scheme: dark) { :root { --g-scrim: rgba(4, 4, 8, .68); --g-ring: #9a7ae0; --g-key: #1b1b24; } }
+  #guide { position: fixed; inset: 0; z-index: 20; color: var(--sp-fg); font: 14px/1.5 system-ui, sans-serif; }
+  #guide[hidden] { display: none; }
+  #guide ::selection { background: #1c024f; color: #fbfaf7; }
+  .g-spot { position: absolute; border-radius: 9px; pointer-events: none;
+    box-shadow: 0 0 0 200vmax var(--g-scrim); outline: 2px solid var(--g-ring); outline-offset: 2px;
+    transition: left .42s cubic-bezier(.16, 1, .3, 1), top .42s cubic-bezier(.16, 1, .3, 1),
+      width .42s cubic-bezier(.16, 1, .3, 1), height .42s cubic-bezier(.16, 1, .3, 1), outline-color .2s; }
+  .g-spot.none { outline-color: transparent; }
+  .g-card { position: absolute; box-sizing: border-box; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: hidden; display: flex; flex-direction: column;
+    padding: 20px 20px 14px; border-radius: 12px; border: 1px solid var(--sp-line); background: var(--sp-bg);
+    box-shadow: 0 18px 48px -12px rgba(0, 0, 0, .36), 0 2px 6px rgba(0, 0, 0, .1);
+    transition: left .42s cubic-bezier(.16, 1, .3, 1), top .42s cubic-bezier(.16, 1, .3, 1), width .3s cubic-bezier(.16, 1, .3, 1); }
+  .g-card:focus { outline: none; }
+  .g-card.sheet { width: min(700px, calc(100vw - 24px)); }
+  .g-card h2 { margin: 0 0 8px; font-size: 17px; line-height: 1.3; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+  .g-card h2 .kao { font-weight: 400; white-space: nowrap; }
+  .g-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sp-line) transparent; }
+  .g-body p { margin: 0 0 10px; color: var(--sp-muted); max-width: 62ch; }
+  .g-body .g-elsewhere { display: none; }
+  #guide.g-adrift .g-elsewhere { display: block; }
+  .g-body p b, .g-body li b { color: var(--sp-fg); font-weight: 600; }
+  .g-body ul { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .g-body li { padding-left: 14px; position: relative; color: var(--sp-muted); }
+  .g-body li::before { content: ""; position: absolute; left: 1px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--g-ring); }
+  .g-body code, .g-body kbd { font: 12.5px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--sp-fg); }
+  .g-body code { padding: 1px 4px; border-radius: 4px; background: var(--g-key); white-space: nowrap; }
+  .g-body kbd { display: inline-block; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--sp-line); border-bottom-width: 2px; background: var(--sp-bg); }
+  .g-sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 28px; margin: 4px 0 12px; }
+  .g-sheet h3 { grid-column: 1 / -1; margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--sp-fg); }
+  .g-sheet h3:first-child { margin-top: 0; }
+  .g-sheet dl { display: contents; }
+  .g-sheet div { display: grid; grid-template-columns: 8.6em 1fr; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--sp-line); }
+  .g-sheet dt { min-width: 0; }
+  .g-sheet dd { margin: 0; color: var(--sp-muted); font-size: 13px; }
+  .g-foot { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--sp-line); }
+  .g-count { flex: 1; color: var(--sp-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .g-foot button { height: 32px; padding: 0 12px; border-radius: 8px; border: 0; font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+  .g-foot .g-quiet { background: transparent; color: var(--sp-muted); }
+  .g-foot .g-quiet:hover { background: var(--sp-hover); color: var(--sp-fg); }
+  .g-foot .g-go { background: var(--sp-pill-bg); color: var(--sp-pill-fg); padding: 0 16px; }
+  .g-foot .g-go:hover { background: #2e0d70; }
+  .g-foot button:focus-visible { outline: 2px solid var(--g-ring); outline-offset: 2px; }
+  .g-foot button[hidden] { display: none; }
+  @media (prefers-color-scheme: dark) {
+    .g-card { box-shadow: 0 18px 48px -12px rgba(0, 0, 0, .7), 0 2px 6px rgba(0, 0, 0, .3); }
+    .g-foot .g-go { background: #4a2aa8; color: #f4f2fa; }
+    .g-foot .g-go:hover { background: #5a37c0; }
+    #guide ::selection { background: #4a2aa8; color: #f4f2fa; }
+  }
+  @media (prefers-reduced-motion: reduce) { .g-spot, .g-card { transition: none; } }
 </style>
 </head>
 <body>
@@ -264,12 +318,207 @@
     }
   })();
 </script>
+<script>
+  // First-time guide: a short walkthrough of the app and of IRC, ending in a
+  // cheat sheet. It opens by itself on the first visit (remembered in
+  // localStorage), from /guide, and from the app's menu ("Guide", which calls
+  // window.halloyGuide; see src/platform_specific.rs). The app is drawn on a
+  // canvas, so the spotlight points at where its parts sit in this layout
+  // (src/web.rs: buffer tabs across the top, menu at their right end, message
+  // box at the bottom, nicknames down the right of a channel).
+  (() => {
+    const SEEN = "slashcheer-guide";
+    const network = document.querySelector('meta[name="halloy-network"]')?.content;
+    const place = network && network !== "irc" ? `${network} IRC` : "IRC";
+    const KAO = '<span class="kao">٩(ˊᗜˋ*)و</span>';
+    const mac = /mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
+    const mod = mac ? "⌘" : "Ctrl";
+
+    // Where each part of the app is: a box in viewport pixels.
+    const at = {
+      tabs: (w) => ({ x: 4, y: 4, w: Math.max(0, w - 52), h: 36 }),
+      menu: (w) => ({ x: w - 42, y: 6, w: 34, h: 34 }),
+      input: (w, h) => ({ x: 10, y: h - 42, w: w - 20, h: 32 }),
+      people: (w, h) => ({ x: w - 96, y: 80, w: 86, h: Math.max(80, h - 136) }),
+    };
+
+    const steps = [
+      { title: `Welcome to ${place} ${KAO}`, body: `
+        <p>IRC is one of the oldest ways to chat online, and it still works the same way:</p>
+        <ul>
+          <li>Conversations happen in <b>channels</b>, rooms whose names start with <code>#</code>, like <code>#general</code>. Anyone here can join one, or start a new one.</li>
+          <li>Your <b>nickname</b> is the IRC name you picked when you signed in. It's yours, and nobody else can use it.</li>
+          <li>You <b>stay in your channels</b> when you close this tab, and the conversation will be there when you come back.</li>
+        </ul>
+        <p>Here's a quick look around. It takes under a minute.</p>` },
+      { at: "tabs", side: "below", title: "Your channels and chats", body: `
+        <p>Every channel you're in has a tab up here, and so does every person you message. Click a tab to switch to it.</p>` },
+      { at: "input", side: "above", inBuffer: true, title: "Say something", body: `
+        <p>Type here and press <kbd>Enter</kbd> to send to everyone in the channel.</p>
+        <p>Lines that start with <code>/</code> are <b>commands</b>: try <code>/join #random</code>. Press <kbd>Tab</kbd> to finish a nickname you've started typing.</p>` },
+      { at: "people", side: "left", inChannel: true, title: "Who's here", body: `
+        <p>Everyone in the channel. <code>@</code> marks a channel operator, who looks after it, and <code>+</code> someone with voice.</p>
+        <p>Click a name to start a private chat with them, or right-click it for more. The people button above the chat shows or hides this list.</p>` },
+      { at: "menu", side: "below-left", title: "The menu", body: `
+        <p>Search, the list of channels you can join, your highlights, and this guide live here.</p>
+        <p>Come back to it any time with <code>/guide</code>.</p>` },
+      { sheet: true, title: "Cheat sheet", body: `
+        <div class="g-sheet">
+          <h3>Commands</h3>
+          <dl>
+            <div><dt><code>/join #channel</code></dt><dd>join a channel, or start one</dd></div>
+            <div><dt><code>/part</code></dt><dd>leave the channel you're in</dd></div>
+            <div><dt><code>/msg nick hi</code></dt><dd>send someone a private message</dd></div>
+            <div><dt><code>/me waves</code></dt><dd>say what you're doing</dd></div>
+            <div><dt><code>/topic text</code></dt><dd>change the channel's topic, where allowed</dd></div>
+            <div><dt><code>/whois nick</code></dt><dd>see who someone is</dd></div>
+            <div><dt><code>/away back soon</code></dt><dd>show you're away; <code>/away</code> alone to return</dd></div>
+            <div><dt><code>/list</code></dt><dd>see the channels you can join</dd></div>
+            <div><dt><code>/help safety</code></dt><dd>reach the moderators if something's wrong</dd></div>
+            <div><dt><code>/guide</code></dt><dd>open this guide again</dd></div>
+          </dl>
+          <h3>Keys</h3>
+          <dl>
+            <div><dt><kbd>Tab</kbd></dt><dd>finish a nickname</dd></div>
+            <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>bring back what you sent before</dd></div>
+            <div><dt><kbd>${mod}</kbd> <kbd>K</kbd></dt><dd>the command bar: find anything</dd></div>
+          </dl>
+        </div>
+        <p>Using a desktop IRC client instead? <code>/guide</code> there sends you this sheet too.</p>` },
+    ];
+
+    const root = document.createElement("div");
+    root.id = "guide";
+    root.hidden = true;
+    root.innerHTML = `<div class="g-spot none" aria-hidden="true"></div>
+      <section class="g-card" role="dialog" aria-modal="true" aria-labelledby="g-title" tabindex="-1">
+        <h2 id="g-title"></h2>
+        <div class="g-body"></div>
+        <div class="g-foot">
+          <span class="g-count" aria-live="polite"></span>
+          <button type="button" class="g-quiet" data-act="skip">Skip</button>
+          <button type="button" class="g-quiet" data-act="back">Back</button>
+          <button type="button" class="g-go" data-act="next">Next</button>
+        </div>
+      </section>`;
+    const spot = root.querySelector(".g-spot");
+    const card = root.querySelector(".g-card");
+    const title = root.querySelector("#g-title");
+    const body = root.querySelector(".g-body");
+    const count = root.querySelector(".g-count");
+    const skip = root.querySelector('[data-act="skip"]');
+    const back = root.querySelector('[data-act="back"]');
+    const next = root.querySelector('[data-act="next"]');
+    let index = 0;
+
+    const layout = () => {
+      if (root.hidden) return;
+      const step = steps[index];
+      const w = innerWidth, h = innerHeight, gap = 14, edge = 12;
+      const cw = card.offsetWidth, ch = card.offsetHeight;
+      // The message box and nicknames only show with a buffer (a channel) open.
+      // The canvas's alt is the window title: "#general – Halloy", or "Halloy".
+      const focused = (document.querySelector("canvas")?.getAttribute("alt") || "").replace(/ – Halloy$/, "").replace(/^Halloy$/, "").trim();
+      const hidden = (step.inBuffer && !focused) || (step.inChannel && !/^[#&]/.test(focused));
+      const box = step.at && !hidden && at[step.at](w, h);
+      let x, y;
+      root.classList.toggle("g-adrift", !!step.at && !box);
+      if (!box) {
+        // Nothing to point at: the spotlight closes to a point behind the card.
+        x = (w - cw) / 2; y = Math.max(edge, (h - ch) / 2.4);
+        spot.classList.add("none");
+        Object.assign(spot.style, { left: `${w / 2}px`, top: `${h / 2}px`, width: "0px", height: "0px" });
+      } else {
+        spot.classList.remove("none");
+        Object.assign(spot.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+        if (step.side === "below") { x = box.x + 8; y = box.y + box.h + gap; }
+        else if (step.side === "below-left") { x = box.x + box.w - cw; y = box.y + box.h + gap; }
+        else if (step.side === "above") { x = box.x + 8; y = box.y - gap - ch; }
+        else { x = box.x - gap - cw; y = box.y + 8; }
+        // A narrow window has no room beside the list: sit over the chat instead.
+        if (step.side === "left" && x < edge) { x = (w - cw) / 2; y = h - ch - 60; }
+      }
+      card.style.left = `${Math.round(Math.min(Math.max(edge, x), w - cw - edge))}px`;
+      card.style.top = `${Math.round(Math.min(Math.max(edge, y), h - ch - edge))}px`;
+    };
+
+    const show = (i) => {
+      index = Math.max(0, Math.min(steps.length - 1, i));
+      const step = steps[index];
+      const last = index === steps.length - 1;
+      title.innerHTML = step.title;
+      body.innerHTML = step.body + (step.inBuffer || step.inChannel ? '<p class="g-elsewhere">Open a channel from the tabs at the top to see it.</p>' : "");
+      card.classList.toggle("sheet", !!step.sheet);
+      count.textContent = `${index + 1} of ${steps.length}`;
+      back.hidden = index === 0;
+      skip.hidden = last;
+      next.textContent = last ? "Start chatting" : index === 0 ? "Show me around" : "Next";
+      layout();
+      card.focus();
+    };
+
+    const close = () => {
+      if (root.hidden) return;
+      root.hidden = true;
+      try { localStorage.setItem(SEEN, "seen"); } catch {}
+      // Back to the app, so typing goes to the message box again.
+      document.querySelector("canvas")?.focus();
+    };
+
+    const open = (i = 0) => {
+      if (!root.isConnected) document.body.append(root);
+      root.hidden = false;
+      show(i);
+    };
+
+    root.addEventListener("click", (e) => {
+      const act = e.target.closest("button")?.dataset.act;
+      if (act === "next") index === steps.length - 1 ? close() : show(index + 1);
+      else if (act === "back") show(index - 1);
+      else if (act === "skip") close();
+    });
+    // Keys stay in the guide while it's open (the app would take them otherwise).
+    root.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "ArrowRight" && !e.target.closest("button")) { e.preventDefault(); if (index < steps.length - 1) show(index + 1); }
+      else if (e.key === "ArrowLeft" && !e.target.closest("button")) { e.preventDefault(); if (index > 0) show(index - 1); }
+      else if (e.key === "Tab") {
+        // Keep focus in the card.
+        const stops = [...card.querySelectorAll("button:not([hidden])")];
+        const first = stops[0], end = stops[stops.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) { e.preventDefault(); end.focus(); }
+        else if (!e.shiftKey && document.activeElement === end) { e.preventDefault(); first.focus(); }
+      }
+    });
+    ["keyup", "keypress"].forEach((t) => root.addEventListener(t, (e) => e.stopPropagation()));
+    addEventListener("resize", layout);
+
+    window.halloyGuide = () => open(0);
+
+    // /guide: the app sends it to the server as GUIDE. Open the guide here
+    // instead (the server answers desktop clients with the text version).
+    const Native = window.WebSocket;
+    window.WebSocket = class extends Native {
+      send(data) {
+        if (typeof data === "string" && /^(@\S+ )?GUIDE\s*$/i.test(data.trim())) { open(0); return; }
+        super.send(data);
+      }
+    };
+
+    // First visit: open once the app is up.
+    let seen = true;
+    try { seen = localStorage.getItem(SEEN) === "seen"; } catch {}
+    window.halloyGuideFirstVisit = () => { if (!seen) setTimeout(() => open(0), 900); };
+  })();
+</script>
 <script type="module">
   import init from "./pkg/halloy.js";
   const network = document.querySelector('meta[name="halloy-network"]')?.content;
   if (network) document.title = `${network} IRC`;
   await init();
   document.getElementById("loading")?.remove();
+  window.halloyGuideFirstVisit?.();
 </script>
 </body>
 </html>
