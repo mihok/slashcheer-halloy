@@ -6,6 +6,7 @@ on:
     branches: [web-port]
   pull_request:
     branches: [web-port]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,7 +36,7 @@ jobs:
   # Publish the browser bundle for slashcheer-irc, which pins a release
   # (tag + sha256) and serves it at /web/.
   bundle:
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     needs: wasm
     runs-on: ubuntu-latest
     permissions:
