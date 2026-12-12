@@ -8,13 +8,13 @@ use data::server::Server;
 use data::target::{self, Target};
 use data::user::{ChannelUsers, Nick};
 use data::{Config, Image, Preview, User, message};
-use iced::widget::{column, container, row, stack};
-use iced::{Length, Size, Task, padding};
+use iced::widget::{button, column, container, row, space, stack, text};
+use iced::{Alignment, Length, Size, Task, padding};
 
 use super::message_view::{ChannelQueryLayout, TargetInfo};
 use super::{context_menu, input_view, message_focus, scroll_view, typing};
-use crate::Theme;
 use crate::widget::Element;
+use crate::{Theme, theme};
 
 mod topic;
 
@@ -24,8 +24,15 @@ pub enum Message {
     InputView(input_view::Message),
     ContextMenu(context_menu::Message),
     Topic(topic::Message),
-    FilehostUploadDone { id: u32, url: Option<String> },
+    FilehostUploadDone {
+        id: u32,
+        url: Option<String>,
+    },
     FilesDropped(Vec<std::path::PathBuf>),
+    /// From the "not in channel" state: join it.
+    Join,
+    /// From the "not in channel" state: close its pane.
+    Close,
 }
 
 pub enum Event {
@@ -55,6 +62,7 @@ pub enum Event {
         upload_ids: Vec<u32>,
         abort_registrations: Vec<futures::future::AbortRegistration>,
     },
+    ClosePane,
 }
 
 pub fn view<'a>(
@@ -207,19 +215,32 @@ pub fn view<'a>(
 
     let filehost_url = clients.get_filehost(server);
 
-    let text_input = show_text_input.then(move || {
-        input_view::view(
-            &state.input_view,
-            our_user,
-            users,
-            &state.server,
-            registry,
-            config,
-            theme,
-            filehost_url,
-        )
-        .map(Message::InputView)
-    });
+    // Browser build: a pane for a channel the connection isn't in (it left from
+    // another device, or was kicked) says so, with a way to join or close it,
+    // in place of a message box that can't send.
+    let not_joined = crate::platform_specific::IS_WEB
+        && clients
+            .client(server)
+            .is_some_and(client::Client::registration_complete)
+        && !clients.contains_channel(server, channel);
+
+    let text_input = if not_joined {
+        Some(not_joined_view(channel))
+    } else {
+        show_text_input.then(move || {
+            input_view::view(
+                &state.input_view,
+                our_user,
+                users,
+                &state.server,
+                registry,
+                config,
+                theme,
+                filehost_url,
+            )
+            .map(Message::InputView)
+        })
+    };
 
     let content = column![topic, messages];
 
@@ -262,6 +283,34 @@ pub fn view<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+/// Shown in place of the message box while the connection isn't in the channel.
+fn not_joined_view<'a>(channel: &target::Channel) -> Element<'a, Message> {
+    let join = button(text("Join"))
+        .padding([4, 12])
+        .style(|theme, status| theme::button::primary(theme, status, false))
+        .on_press(Message::Join);
+    let close = button(text("Close"))
+        .padding([4, 12])
+        .style(|theme, status| theme::button::secondary(theme, status, false))
+        .on_press(Message::Close);
+
+    container(
+        row![
+            text(format!("You're not in {channel}"))
+                .style(theme::text::secondary),
+            space::horizontal(),
+            join,
+            close,
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    )
+    .padding([6, 8])
+    .width(Length::Fill)
+    .style(theme::container::buffer_text_input)
+    .into()
 }
 
 #[derive(Debug, Clone)]
@@ -585,6 +634,11 @@ impl Channel {
                 );
                 (task.map(Message::InputView), None)
             }
+            Message::Join => {
+                clients.join(&self.server, std::slice::from_ref(&self.target));
+                (Task::none(), None)
+            }
+            Message::Close => (Task::none(), Some(Event::ClosePane)),
             Message::FilesDropped(paths) => {
                 let (task, event) = self.input_view.update(
                     input_view::Message::FilesSelected(paths),

@@ -101,6 +101,7 @@ pub enum Event {
     },
     SendUnsafeList(data::Server),
     ConfigSaved,
+    ClosePane,
     FilehostUpload {
         server: data::Server,
         target: Option<Target>,
@@ -416,6 +417,7 @@ impl Buffer {
                     channel::Event::Reconnect(server) => {
                         Event::Reconnect(server)
                     }
+                    channel::Event::ClosePane => Event::ClosePane,
                     channel::Event::LeaveBuffers(targets, reason) => {
                         Event::LeaveBuffers(targets, reason)
                     }
