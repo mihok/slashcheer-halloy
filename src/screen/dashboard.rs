@@ -48,6 +48,7 @@ use crate::{
 mod command_bar;
 pub mod modal;
 pub mod pane;
+mod restored;
 pub mod sidebar;
 mod theme_editor;
 
@@ -72,6 +73,7 @@ pub struct Dashboard {
     pub filehost: filehost::Manager,
     reloading_config: bool,
     pending_navigation: Option<Arc<()>>,
+    restored: restored::Restored,
 }
 
 #[derive(Debug)]
@@ -160,6 +162,7 @@ impl Dashboard {
             filehost: filehost::Manager::new(),
             reloading_config: false,
             pending_navigation: None,
+            restored: restored::Restored::default(),
         };
 
         let sidebar_task = sidebar_task.map(Message::Sidebar);
@@ -4200,6 +4203,41 @@ impl Dashboard {
         Task::none()
     }
 
+    /// Browser build: join the channel of each pane restored for a channel
+    /// this connection isn't in, so it comes back as it was (restored.rs).
+    pub fn join_restored_panes(
+        &mut self,
+        now: Instant,
+        clients: &mut client::Map,
+    ) {
+        let panes = self
+            .panes
+            .iter()
+            .filter_map(|(_, _, state)| match state.buffer.upstream() {
+                Some(buffer::Upstream::Channel(server, channel)) => {
+                    Some((server.clone(), channel.clone()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        let joins = self.restored.step(
+            now,
+            panes.iter().map(|(server, channel)| (server, channel)),
+            |server| {
+                clients
+                    .client(server)
+                    .is_some_and(client::Client::registration_complete)
+            },
+            |server, channel| clients.contains_channel(server, channel),
+        );
+
+        for (server, channel) in joins {
+            log::info!("[{server}] joining {channel} for a restored pane");
+            clients.join(&server, &[channel]);
+        }
+    }
+
     pub fn animation_tick(
         &mut self,
         now: Instant,
@@ -4445,6 +4483,7 @@ impl Dashboard {
             filehost: filehost::Manager::new(),
             reloading_config: false,
             pending_navigation: None,
+            restored: restored::Restored::default(),
         };
 
         let mut tasks = vec![sidebar_task.map(Message::Sidebar)];
