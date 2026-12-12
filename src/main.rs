@@ -1257,19 +1257,27 @@ impl Halloy {
 
                 self.storage.tick(now, &self.config);
 
-                let dashboard_tasks = if let Screen::Dashboard(dashboard) =
-                    &mut self.screen
-                {
-                    if platform_specific::IS_WEB {
-                        dashboard.join_restored_panes(now, &mut self.clients);
-                    }
+                let dashboard_tasks =
+                    if let Screen::Dashboard(dashboard) = &mut self.screen {
+                        let settled = if platform_specific::IS_WEB {
+                            dashboard.settle_last_channel(
+                                now,
+                                &mut self.clients,
+                                &mut self.storage,
+                                &self.config,
+                            )
+                        } else {
+                            Task::none()
+                        };
 
-                    dashboard
-                        .tick(now, &self.clients, &self.config)
+                        Task::batch([
+                            settled,
+                            dashboard.tick(now, &self.clients, &self.config),
+                        ])
                         .map(Message::Dashboard)
-                } else {
-                    Task::none()
-                };
+                    } else {
+                        Task::none()
+                    };
 
                 Task::batch(vec![dashboard_tasks])
             }

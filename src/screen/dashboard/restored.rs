@@ -1,72 +1,68 @@
-//! Channel panes that a connection never joined.
+//! Browser build: the channel a page reopens on.
 //!
-//! The dashboard layout is saved and restored (in the browser, on every
-//! reload), so a pane can come back for a channel this connection isn't in:
-//! the account left it from another client, or this client never saw the
-//! server's JOIN. Such a pane shows "not in channel" with no nicknames and no
-//! tab. Once a connection has settled, each such pane's own channel is joined,
-//! once: the server (or the slashcheer gate, for a channel the account is still
-//! in) answers with the JOIN, and the pane comes back as it was.
-//!
-//! A channel this connection has been in is left alone: a pane that stays open
-//! after the user parts it is the user's doing.
+//! The browser keeps one saved layout per browser, but which channels the
+//! account is in lives on the server, and another device can change it. So a
+//! reload doesn't restore the saved layout: it reopens only the buffer that had
+//! focus (see `Dashboard::restore`). If that's a channel, the connection
+//! confirms it: once the server's own JOINs (an always-on account's channels)
+//! have had time to arrive, a channel the connection still isn't in gives way
+//! to the default channel. A channel pane that loses its channel later shows
+//! its "not in channel" state instead (`buffer::channel`).
 
 use std::time::Duration;
 
 use data::Server;
 use data::target;
-use hashbrown::{HashMap, HashSet};
 use iced::time::Instant;
 
-/// After registration, how long to wait for the server's own JOINs (a
-/// bouncer's or always-on account's channels) before joining a pane's channel.
-/// Longer than the gate's JOIN_AGAIN_AFTER_MS, so a JOIN the client did get but
-/// lost track of is replayed.
+/// After registration, how long the server's own JOINs may take.
 pub const SETTLE: Duration = Duration::from_secs(6);
 
 #[derive(Debug, Default)]
-pub struct Restored {
-    /// When each server's current connection completed registration.
-    registered: HashMap<Server, Instant>,
-    /// Channels the current connection has been in, or has joined for a pane.
-    seen: HashSet<(Server, target::Channel)>,
+pub struct LastChannel {
+    /// The channel the page reopened on, until the connection confirms it.
+    pending: Option<(Server, target::Channel)>,
+    /// When its server's current connection completed registration.
+    registered_at: Option<Instant>,
 }
 
-impl Restored {
-    /// The channels to join now. `panes`: the channel of every channel pane.
-    /// `registered`: whether the server's connection has completed
-    /// registration. `joined`: whether that connection is in the channel.
-    pub fn step<'a>(
+impl LastChannel {
+    pub fn new(pending: Option<(Server, target::Channel)>) -> Self {
+        Self {
+            pending,
+            registered_at: None,
+        }
+    }
+
+    /// The reopened channel, once it's clear the connection isn't in it: its
+    /// pane should show the default channel instead. `registered`: whether
+    /// the server's connection has completed registration. `joined`: whether
+    /// that connection is in the channel.
+    pub fn step(
         &mut self,
         now: Instant,
-        panes: impl IntoIterator<Item = (&'a Server, &'a target::Channel)>,
         registered: impl Fn(&Server) -> bool,
         joined: impl Fn(&Server, &target::Channel) -> bool,
-    ) -> Vec<(Server, target::Channel)> {
-        let mut joins = vec![];
+    ) -> Option<(Server, target::Channel)> {
+        let (server, channel) = self.pending.as_ref()?;
 
-        for (server, channel) in panes {
-            if !registered(server) {
-                // A new connection starts over.
-                self.registered.remove(server);
-                self.seen.retain(|(s, _)| s != server);
-                continue;
-            }
-
-            let since = *self.registered.entry(server.clone()).or_insert(now);
-            let key = (server.clone(), channel.clone());
-
-            if joined(server, channel) {
-                self.seen.insert(key);
-            } else if !self.seen.contains(&key)
-                && now.duration_since(since) >= SETTLE
-            {
-                self.seen.insert(key);
-                joins.push((server.clone(), channel.clone()));
-            }
+        if !registered(server) {
+            self.registered_at = None;
+            return None;
         }
 
-        joins
+        if joined(server, channel) {
+            self.pending = None;
+            return None;
+        }
+
+        let since = *self.registered_at.get_or_insert(now);
+
+        if now.duration_since(since) >= SETTLE {
+            self.pending.take()
+        } else {
+            None
+        }
     }
 }
 
@@ -78,67 +74,53 @@ mod tests {
 
     use super::*;
 
-    fn channel(name: &str) -> target::Channel {
-        target::Channel::from_str(name, &['#'], isupport::CaseMap::default())
-    }
-
-    fn server() -> Server {
-        Server::from(Arc::<str>::from("irc"))
-    }
-
-    #[test]
-    fn joins_a_restored_panes_channel_once() {
-        let server = server();
-        let help = channel("#help");
-        let general = channel("#general");
-        let panes = [(&server, &help), (&server, &general), (&server, &help)];
-        let joined = |_: &Server, c: &target::Channel| *c == general;
-        let mut restored = Restored::default();
-        let t0 = Instant::now();
-
-        // Nothing while the server's own JOINs may still be coming.
-        assert!(restored.step(t0, panes, |_| true, joined).is_empty());
-        assert!(
-            restored
-                .step(t0 + SETTLE / 2, panes, |_| true, joined)
-                .is_empty()
-        );
-
-        // Then the pane's own channel is joined, once.
-        assert_eq!(
-            restored.step(t0 + SETTLE, panes, |_| true, joined),
-            vec![(server.clone(), help.clone())]
-        );
-        assert!(
-            restored
-                .step(t0 + SETTLE * 3, panes, |_| true, joined)
-                .is_empty()
-        );
+    fn help() -> (Server, target::Channel) {
+        (
+            Server::from(Arc::<str>::from("irc")),
+            target::Channel::from_str(
+                "#help",
+                &['#'],
+                isupport::CaseMap::default(),
+            ),
+        )
     }
 
     #[test]
-    fn a_channel_the_connection_was_in_is_left_alone() {
-        let server = server();
-        let help = channel("#help");
-        let panes = [(&server, &help)];
-        let mut restored = Restored::default();
+    fn a_channel_the_connection_is_in_stays() {
+        let mut last = LastChannel::new(Some(help()));
         let t0 = Instant::now();
 
-        // Joined, then parted by the user: the pane stays as it is.
-        restored.step(t0, panes, |_| true, |_, _| true);
-        assert!(
-            restored
-                .step(t0 + SETTLE * 2, panes, |_| true, |_, _| false)
-                .is_empty()
-        );
+        assert_eq!(last.step(t0, |_| true, |_, _| false), None);
+        // The server's JOIN arrives.
+        assert_eq!(last.step(t0 + SETTLE / 2, |_| true, |_, _| true), None);
+        // Settled for good: parting it later doesn't move the pane.
+        assert_eq!(last.step(t0 + SETTLE * 2, |_| true, |_, _| false), None);
+    }
 
-        // A new connection starts over.
-        restored.step(t0 + SETTLE * 3, panes, |_| false, |_, _| false);
-        let t1 = t0 + SETTLE * 4;
-        restored.step(t1, panes, |_| true, |_, _| false);
+    #[test]
+    fn a_channel_the_connection_isnt_in_gives_way_once_settled() {
+        let mut last = LastChannel::new(Some(help()));
+        let t0 = Instant::now();
+
+        // Not connected yet: the wait starts at registration.
+        assert_eq!(last.step(t0, |_| false, |_, _| false), None);
+        let t1 = t0 + SETTLE * 3;
+        assert_eq!(last.step(t1, |_| true, |_, _| false), None);
+        assert_eq!(last.step(t1 + SETTLE / 2, |_| true, |_, _| false), None);
         assert_eq!(
-            restored.step(t1 + SETTLE, panes, |_| true, |_, _| false),
-            vec![(server, help)]
+            last.step(t1 + SETTLE, |_| true, |_, _| false),
+            Some(help())
+        );
+        assert_eq!(last.step(t1 + SETTLE * 2, |_| true, |_, _| false), None);
+    }
+
+    #[test]
+    fn nothing_to_confirm() {
+        let mut last = LastChannel::new(None);
+
+        assert_eq!(
+            last.step(Instant::now() + SETTLE, |_| true, |_, _| false),
+            None
         );
     }
 }
