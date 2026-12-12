@@ -48,6 +48,7 @@ use crate::{
 mod command_bar;
 pub mod modal;
 pub mod pane;
+mod restored;
 pub mod sidebar;
 mod theme_editor;
 
@@ -72,6 +73,7 @@ pub struct Dashboard {
     pub filehost: filehost::Manager,
     reloading_config: bool,
     pending_navigation: Option<Arc<()>>,
+    last_channel: restored::LastChannel,
 }
 
 #[derive(Debug)]
@@ -160,6 +162,7 @@ impl Dashboard {
             filehost: filehost::Manager::new(),
             reloading_config: false,
             pending_navigation: None,
+            last_channel: restored::LastChannel::default(),
         };
 
         let sidebar_task = sidebar_task.map(Message::Sidebar);
@@ -179,7 +182,35 @@ impl Dashboard {
             dashboard.focus_buffer = None;
         }
 
-        Dashboard::from_data(dashboard, storage, config, main_window)
+        // Browser build: reopen only the buffer that had focus, not the saved
+        // layout, and confirm a channel with the server (restored.rs).
+        let mut pending = None;
+        if crate::platform_specific::IS_WEB {
+            let last = dashboard
+                .focus_buffer
+                .clone()
+                .or_else(|| first_buffer(&dashboard.pane));
+
+            if let Some(data::Buffer::Upstream(buffer::Upstream::Channel(
+                server,
+                channel,
+            ))) = &last
+            {
+                pending = Some((server.clone(), channel.clone()));
+            }
+
+            dashboard.pane = last.clone().map_or(data::Pane::Empty, |buffer| {
+                data::Pane::Buffer { buffer }
+            });
+            dashboard.popout_panes.clear();
+            dashboard.focus_buffer = last;
+        }
+
+        let (mut this, task) =
+            Dashboard::from_data(dashboard, storage, config, main_window);
+        this.last_channel = restored::LastChannel::new(pending);
+
+        (this, task)
     }
 
     pub fn buffers_context(&self) -> &dyn BuffersContext {
@@ -2671,6 +2702,12 @@ impl Dashboard {
             buffer::Event::Reconnect(server) => {
                 controllers.connect(&server);
             }
+            buffer::Event::ClosePane => {
+                return (
+                    self.close_pane(clients, storage, config, window, id),
+                    None,
+                );
+            }
             buffer::Event::FilehostUpload {
                 server,
                 target,
@@ -4200,6 +4237,80 @@ impl Dashboard {
         Task::none()
     }
 
+    /// Browser build: once the connection has settled, a page that reopened
+    /// on a channel the account isn't in shows the default channel instead
+    /// (restored.rs).
+    pub fn settle_last_channel(
+        &mut self,
+        now: Instant,
+        clients: &mut client::Map,
+        storage: &mut storage::Manager,
+        config: &Config,
+    ) -> Task<Message> {
+        let Some((server, channel)) = self.last_channel.step(
+            now,
+            |server| {
+                clients
+                    .client(server)
+                    .is_some_and(client::Client::registration_complete)
+            },
+            |server, channel| clients.contains_channel(server, channel),
+        ) else {
+            return Task::none();
+        };
+
+        let reopened = data::Buffer::Upstream(buffer::Upstream::Channel(
+            server.clone(),
+            channel,
+        ));
+        let Some((window, pane, _)) = self.panes.get_by_buffer(&reopened)
+        else {
+            return Task::none();
+        };
+
+        // The first of the server's configured channels the connection is in,
+        // else the first channel it's in, else the server's own buffer.
+        let casemapping = clients.get_server_casemapping_or_default(&server);
+        let configured = clients
+            .get_server_config(&server)
+            .map(|server_config| {
+                server_config
+                    .channels
+                    .iter()
+                    .map(|channel| casemapping.normalize(&channel.name))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let joined = clients.get_channels(&server).cloned().collect::<Vec<_>>();
+        let fallback = configured
+            .iter()
+            .find_map(|name| {
+                joined
+                    .iter()
+                    .find(|channel| channel.as_normalized_str() == name)
+            })
+            .or(joined.first())
+            .map_or_else(
+                || buffer::Upstream::Server(server.clone()),
+                |channel| {
+                    buffer::Upstream::Channel(server.clone(), channel.clone())
+                },
+            );
+
+        log::info!(
+            "[{server}] reopened on {reopened:?}, which it isn't in: showing {fallback:?}"
+        );
+
+        self.panes.focus = Focus { window, pane };
+        self.open_buffer(
+            data::Buffer::Upstream(fallback),
+            BufferAction::ReplacePane,
+            clients,
+            storage,
+            config,
+        )
+    }
+
     pub fn animation_tick(
         &mut self,
         now: Instant,
@@ -4445,6 +4556,7 @@ impl Dashboard {
             filehost: filehost::Manager::new(),
             reloading_config: false,
             pending_navigation: None,
+            last_channel: restored::LastChannel::default(),
         };
 
         let mut tasks = vec![sidebar_task.map(Message::Sidebar)];
@@ -5311,6 +5423,17 @@ fn all_upstream_buffers(
                 ))
         })
         .collect()
+}
+
+/// The first buffer in a saved layout.
+fn first_buffer(pane: &data::Pane) -> Option<data::Buffer> {
+    match pane {
+        data::Pane::Split { a, b, .. } => {
+            first_buffer(a).or_else(|| first_buffer(b))
+        }
+        data::Pane::Buffer { buffer } => Some(buffer.clone()),
+        data::Pane::Empty => None,
+    }
 }
 
 fn open_buffers(dashboard: &Dashboard) -> Vec<data::Buffer> {
